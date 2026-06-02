@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>OSPF Live Visualizer</title>
+    <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <style type="text/css">
+        body { font-family: sans-serif; background-color: #f0f2f5; margin: 0; padding: 20px; }
+        h2 { color: #333; text-align: center; }
+        #mynetwork {
+            width: 100%;
+            height: 80vh;
+            border: 1px solid #ddd;
+            background-color: #ffffff;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            border-radius: 8px;
+        }
+        #status { text-align: center; margin-top: 10px; color: #666; }
+    </style>
+</head>
+<body>
+    <h2>OSPF Live Topology Auditor</h2>
+    <div id="mynetwork"></div>
+    <div id="status">Polling for updates...</div>
+    
+    <script type="text/javascript">
+        var nodes = new vis.DataSet();
+        var edges = new vis.DataSet();
+        var container = document.getElementById('mynetwork');
+        var data = { nodes: nodes, edges: edges };
+        var options = {
+            physics: { stabilization: false, barnesHut: { springLength: 200 } },
+            nodes: {
+                shape: 'dot',
+                size: 30,
+                font: { size: 14, color: '#333', face: 'monospace' },
+                borderWidth: 2,
+                color: { background: '#97C2FC', border: '#2B7CE9', highlight: { background: '#D2E5FF', border: '#2B7CE9' } }
+            },
+            edges: { width: 3, color: { color: '#848484' }, smooth: { type: 'continuous' } }
+        };
+        var network = new vis.Network(container, data, options);
+
+        async function fetchNetworkState() {
+            try {
+                const response = await fetch('network_state.json?t=' + new Date().getTime());
+                if (!response.ok) throw new Error("Could not fetch network_state.json");
+                
+                const state = await response.json();
+                document.getElementById('status').innerText = 'Last updated: ' + new Date().toLocaleTimeString();
+                
+                const currentNodes = nodes.getIds();
+                const newNodes = state.nodes.map(n => n.id);
+                
+                state.nodes.forEach(n => {
+                    if (!nodes.get(n.id)) {
+                        nodes.add({ id: n.id, label: n.label });
+                    } else {
+                        nodes.update({ id: n.id, label: n.label });
+                    }
+                });
+                
+                currentNodes.forEach(id => {
+                    if (!newNodes.includes(id)) {
+                        nodes.remove(id);
+                    }
+                });
+                
+                const currentEdges = edges.getIds();
+                const newEdges = [];
+                
+                state.links.forEach(l => {
+                    const edgeId = l.source + '-' + l.target;
+                    newEdges.push(edgeId);
+                    if (!edges.get(edgeId)) {
+                        edges.add({ id: edgeId, from: l.source, to: l.target });
+                    }
+                });
+                
+                currentEdges.forEach(id => {
+                    if (!newEdges.includes(id)) {
+                        edges.remove(id);
+                    }
+                });
+                
+            } catch (error) {
+                console.error("Error fetching network state:", error);
+                document.getElementById('status').innerText = 'Error fetching network_state.json';
+            }
+        }
+
+        setInterval(fetchNetworkState, 2000);
+        fetchNetworkState();
+    </script>
+</body>
+</html>
